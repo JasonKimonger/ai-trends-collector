@@ -1,0 +1,9 @@
+[project]
+name = "ai-trends-collector"
+version = "0.1.0"
+description = "Scheduled collector: Firecrawl search + LLM extraction of AI marketing automation trends into Google Sheets."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

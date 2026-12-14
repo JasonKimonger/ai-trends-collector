@@ -1,0 +1,19 @@
+# What to collect. Secrets (API keys, sheet ID) come from environment variables.
+
+queries:
+  - "AI marketing automation trends"
+  - "AI agents for marketing ROI case study"
+  - "generative AI marketing adoption survey"
+  - "AI marketing agency revenue growth automation"
+  - "AI marketing automation startup funding"
+
+results_per_query: 5   # search results per query
+max_pages: 15          # cap on pages extracted per run (each costs Firecrawl credits)
+time_filter: "qdr:w"   # qdr:d = past day, qdr:w = past week, qdr:m = past month
+sources: [news]        # news = articles; add "web" for broader (noisier) results
+
+# Extra domains to skip (social/video/redirect domains are always skipped)
+exclude_domains:
+  - medium.com
+
+sheet_tab: Trends

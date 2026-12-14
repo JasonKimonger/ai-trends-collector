@@ -1,0 +1,7 @@
+firecrawl-py>=4.62,<5
+gspread>=6.2,<7
+google-auth>=2.30
+pydantic>=2.7,<3
+pyyaml>=6.0
+python-dotenv>=1.0
+pytest>=8.0
