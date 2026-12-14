@@ -100,7 +100,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.dry_run:
         from .sheets import SheetWriter
 
-        sheet = SheetWriter(settings.sheet_id, settings.sheet_tab)
+        sheet = SheetWriter(settings.sheet_webhook_url, settings.sheet_webhook_token)
         sheet.ensure_header()
         seen = sheet.existing_urls()
         log.info("%d URLs already in sheet", len(seen))

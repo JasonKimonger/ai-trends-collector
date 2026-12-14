@@ -20,7 +20,8 @@ class Settings:
     exclude_domains: list[str] = field(default_factory=list)
     sources: list[str] = field(default_factory=lambda: ["news"])
     sheet_tab: str = "Trends"
-    sheet_id: str = ""
+    sheet_webhook_url: str = ""
+    sheet_webhook_token: str = ""
     firecrawl_api_key: str = ""
 
 
@@ -43,11 +44,12 @@ def load_settings(config_path: Path | None = None, require_sheet: bool = True) -
         exclude_domains=list(raw.get("exclude_domains", [])),
         sources=list(raw.get("sources", ["news"])),
         sheet_tab=raw.get("sheet_tab", "Trends"),
-        sheet_id=os.environ.get("SHEET_ID", raw.get("sheet_id", "")),
+        sheet_webhook_url=os.environ.get("SHEET_WEBHOOK_URL", ""),
+        sheet_webhook_token=os.environ.get("SHEET_WEBHOOK_TOKEN", ""),
         firecrawl_api_key=os.environ.get("FIRECRAWL_API_KEY", ""),
     )
     if not s.firecrawl_api_key:
         raise SystemExit("FIRECRAWL_API_KEY is not set.")
-    if require_sheet and not s.sheet_id:
-        raise SystemExit("SHEET_ID is not set (env var or config.yaml).")
+    if require_sheet and not (s.sheet_webhook_url and s.sheet_webhook_token):
+        raise SystemExit("SHEET_WEBHOOK_URL and SHEET_WEBHOOK_TOKEN must be set (see README).")
     return s

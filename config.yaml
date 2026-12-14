@@ -16,4 +16,4 @@ sources: [news]        # news = articles; add "web" for broader (noisier) result
 exclude_domains:
   - medium.com
 
-sheet_tab: Trends
+# The sheet tab name is set in apps_script/Code.gs (TAB).

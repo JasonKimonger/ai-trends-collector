@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -8,7 +9,7 @@ from collector.config import Settings
 from collector.firecrawl_client import FirecrawlClient, SearchHit
 from collector.main import collect, select_new
 from collector.schema import HEADER, PageExtraction, TrendRow, normalize_url
-from collector.sheets import SheetWriter
+from collector.sheets import SheetError, SheetWriter
 
 SAMPLE = {
     "is_relevant": True,
@@ -76,33 +77,52 @@ def test_collect_end_to_end_with_fakes():
     assert rows[0].url == "https://site.com/shared"
 
 
-class FakeWorksheet:
-    def __init__(self, rows=None):
-        self.rows = rows or []
+class FakeResp:
+    def __init__(self, data):
+        self.data, self.text = data, str(data)
 
-    def row_values(self, i):
-        return self.rows[i - 1] if len(self.rows) >= i else []
+    def raise_for_status(self):
+        pass
 
-    def col_values(self, c):
-        return [r[c - 1] if len(r) >= c else "" for r in self.rows]
-
-    def update(self, range_name, values):
-        self.rows[:1] = values
-
-    def append_rows(self, values, value_input_option):
-        self.rows.extend(values)
+    def json(self):
+        return self.data
 
 
-def test_sheet_writer_header_dedupe_append():
-    ws = FakeWorksheet()
-    w = SheetWriter("id", "Trends", worksheet=ws)
-    w.ensure_header()
-    assert ws.rows[0] == HEADER
+class FakeSession:
+    """Mimics the Apps Script web app."""
+
+    def __init__(self, token="t"):
+        self.token, self.rows, self.header = token, [], None
+
+    def get(self, url, params, timeout):
+        if params["token"] != self.token:
+            return FakeResp({"ok": False, "error": "unauthorized"})
+        i = HEADER.index("url")
+        return FakeResp({"ok": True, "urls": [r[i] for r in self.rows]})
+
+    def post(self, url, data, headers, timeout):
+        body = json.loads(data)
+        if body["token"] != self.token:
+            return FakeResp({"ok": False, "error": "unauthorized"})
+        self.header = body["header"]
+        self.rows.extend(body["rows"])
+        return FakeResp({"ok": True, "written": len(body["rows"])})
+
+
+def test_sheet_writer_append_and_dedupe():
+    http = FakeSession()
+    w = SheetWriter("https://x/exec", "t", session=http)
     row = TrendRow.build("q", "https://www.news.com/x/", PageExtraction(**SAMPLE))
     assert w.append([row]) == 1
+    assert http.header == HEADER and len(http.rows[0]) == len(HEADER)
     assert w.existing_urls() == {"news.com/x"}
-    w.ensure_header()  # idempotent
-    assert len(ws.rows) == 2
+    assert w.append([]) == 0
+
+
+def test_sheet_writer_rejects_bad_token():
+    w = SheetWriter("https://x/exec", "wrong", session=FakeSession())
+    with pytest.raises(SheetError, match="unauthorized"):
+        w.existing_urls()
 
 
 def test_is_blocked():

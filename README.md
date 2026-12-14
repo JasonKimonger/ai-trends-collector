@@ -14,6 +14,7 @@ A scheduled data pipeline that tracks **AI automation in marketing**: what is la
           ▼
  ┌─────────────────┐   existing URLs  ┌──────────────┐
  │ 2. Dedupe       │ ◄─────────────── │ Google Sheet │
+ │                 │                  │ (Apps Script)│
  │  normalize URL, │                  └──────────────┘
  │  block social   │                         ▲
  └────────┬────────┘                         │
@@ -66,14 +67,16 @@ PYTHONPATH=src python -m collector.main                           # append to th
 
 Queries, page limits, time window and blocked domains are set in [`config.yaml`](config.yaml).
 
-## Google Sheets setup (one time)
+## Google Sheets setup (one time, about 3 minutes, no Google Cloud)
 
-1. In Google Cloud Console, create a project and enable the **Google Sheets API**.
-2. Create a **service account**, add a JSON key, and download it as `service-account.json` (it is git-ignored).
-3. Create a Google Sheet and share it with the service account's email as an **Editor**.
-4. Put the sheet ID (from its URL) in `.env` as `SHEET_ID`.
+The collector writes through a small [Apps Script](apps_script/Code.gs) web app attached to the sheet. The script runs as the sheet's owner, so no Cloud project or service-account key is needed. (Many accounts block service-account keys by default through an organization policy.) Every request has to carry a shared secret token.
 
-The collector creates the `Trends` tab and its header row on the first run.
+1. Create a sheet at https://sheets.new.
+2. Open **Extensions → Apps Script**, paste in [`apps_script/Code.gs`](apps_script/Code.gs), set `TOKEN` to a long random string, and save.
+3. Choose **Deploy → New deployment → Web app**, with *Execute as: Me* and *Who has access: Anyone*, then **Deploy** and authorize.
+4. Put the web app URL (it ends in `/exec`) and the token in `.env` as `SHEET_WEBHOOK_URL` and `SHEET_WEBHOOK_TOKEN`.
+
+The script creates the `Trends` tab and header row on the first write. It stores every cell as plain text, so scraped text can never run as a formula.
 
 ## Scheduling
 
@@ -82,8 +85,8 @@ The collector creates the `Trends` tab and its header row on the first run.
 | secret | value |
 |---|---|
 | `FIRECRAWL_API_KEY` | your Firecrawl key |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | full contents of the service-account JSON |
-| `SHEET_ID` | the target sheet ID |
+| `SHEET_WEBHOOK_URL` | the Apps Script web app URL |
+| `SHEET_WEBHOOK_TOKEN` | the shared token |
 
 ## Project layout
 
@@ -92,7 +95,8 @@ src/collector/
   config.py            settings from config.yaml + env
   schema.py            PageExtraction (LLM schema), TrendRow (sheet row), URL helpers
   firecrawl_client.py  search + structured scrape
-  sheets.py            gspread: header, dedupe set, append
+  sheets.py            Apps Script web app client: existing URLs, append
+apps_script/Code.gs    the sheet-side endpoint (token-checked doGet/doPost)
   main.py              orchestration + CLI
 tests/                 pytest, Firecrawl and Sheets faked (no network)
 ```
