@@ -93,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     settings = load_settings(args.config, require_sheet=not args.dry_run)
     if args.max_pages is not None:
         settings.max_pages = args.max_pages
-    fc = FirecrawlClient(settings.firecrawl_api_key)
+    fc = FirecrawlClient(settings.firecrawl_api_key, min_interval=settings.min_interval_seconds)
 
     sheet = None
     seen: set[str] = set()

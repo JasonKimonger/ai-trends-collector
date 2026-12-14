@@ -19,6 +19,7 @@ class Settings:
     time_filter: str = "qdr:w"  # Google-style: past week
     exclude_domains: list[str] = field(default_factory=list)
     sources: list[str] = field(default_factory=lambda: ["news"])
+    min_interval_seconds: float = 7.0
     sheet_tab: str = "Trends"
     sheet_webhook_url: str = ""
     sheet_webhook_token: str = ""
@@ -43,6 +44,7 @@ def load_settings(config_path: Path | None = None, require_sheet: bool = True) -
         time_filter=raw.get("time_filter", "qdr:w"),
         exclude_domains=list(raw.get("exclude_domains", [])),
         sources=list(raw.get("sources", ["news"])),
+        min_interval_seconds=float(raw.get("min_interval_seconds", 7.0)),
         sheet_tab=raw.get("sheet_tab", "Trends"),
         sheet_webhook_url=os.environ.get("SHEET_WEBHOOK_URL", ""),
         sheet_webhook_token=os.environ.get("SHEET_WEBHOOK_TOKEN", ""),

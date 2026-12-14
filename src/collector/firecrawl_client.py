@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+import re
+import time
 from dataclasses import dataclass
+from typing import Callable
 
-from firecrawl import Firecrawl
+from firecrawl import Firecrawl, RateLimitError
 from pydantic import ValidationError
 
 from .schema import EXTRACTION_PROMPT, PageExtraction, extraction_schema, source_of
@@ -32,9 +35,45 @@ def is_blocked(url: str, extra: list[str] | None = None) -> bool:
     return any(host == d or host.endswith("." + d) for d in blocked)
 
 
+def retry_delay(err: Exception, default: float = 30.0) -> float:
+    """Seconds to wait, from Firecrawl's 'retry after Ns' message, plus a small buffer."""
+    m = re.search(r"retry after (\d+)\s*s", str(err))
+    return (int(m.group(1)) + 2) if m else default
+
+
 class FirecrawlClient:
-    def __init__(self, api_key: str, app: Firecrawl | None = None):
+    """Paces calls to stay under the per-minute rate limit and retries when it is hit anyway."""
+
+    def __init__(
+        self,
+        api_key: str,
+        app: Firecrawl | None = None,
+        min_interval: float = 0.0,
+        max_retries: int = 4,
+        sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+    ):
         self.app = app or Firecrawl(api_key=api_key)
+        self.min_interval = min_interval
+        self.max_retries = max_retries
+        self.sleep = sleep
+        self.clock = clock
+        self._last_call = float("-inf")
+
+    def _call(self, fn, *args, **kwargs):
+        for attempt in range(self.max_retries + 1):
+            wait = self._last_call + self.min_interval - self.clock()
+            if wait > 0:
+                self.sleep(wait)
+            self._last_call = self.clock()
+            try:
+                return fn(*args, **kwargs)
+            except RateLimitError as e:
+                if attempt == self.max_retries:
+                    raise
+                delay = retry_delay(e)
+                log.info("Rate limited; waiting %.0fs (retry %d/%d)", delay, attempt + 1, self.max_retries)
+                self.sleep(delay)
 
     def search(
         self,
@@ -44,7 +83,7 @@ class FirecrawlClient:
         exclude_domains: list[str],
         sources: list[str] | None = None,
     ) -> list[SearchHit]:
-        data = self.app.search(query, limit=limit, tbs=time_filter or None, sources=sources or ["news"])
+        data = self._call(self.app.search, query, limit=limit, tbs=time_filter or None, sources=sources or ["news"])
         hits = []
         for r in [*(getattr(data, "news", None) or []), *(getattr(data, "web", None) or [])]:
             url = getattr(r, "url", None)
@@ -55,7 +94,8 @@ class FirecrawlClient:
     def extract(self, url: str) -> PageExtraction | None:
         # Format passed as a dict: the SDK's JsonFormat model serializes checkPromptInjection=null,
         # which the API rejects (firecrawl-py 4.62).
-        doc = self.app.scrape(
+        doc = self._call(
+            self.app.scrape,
             url,
             formats=[{"type": "json", "schema": extraction_schema(), "prompt": EXTRACTION_PROMPT}],
             only_main_content=True,

@@ -145,3 +145,32 @@ def test_extraction_schema_has_no_model_name():
     from collector.schema import extraction_schema
     s = extraction_schema()
     assert "title" not in s and "title" in s["properties"]
+
+
+def test_rate_limit_retry_waits_and_recovers():
+    from firecrawl import RateLimitError
+    from collector.firecrawl_client import retry_delay
+
+    class FlakyApp(FakeApp):
+        calls = 0
+        def scrape(self, url, **kw):
+            FlakyApp.calls += 1
+            if FlakyApp.calls < 3:
+                raise RateLimitError("Rate limit exceeded ... please retry after 5s, resets at ...", None, None)
+            return SimpleNamespace(json=SAMPLE)
+
+    slept = []
+    fc = FirecrawlClient("x", app=FlakyApp(), sleep=slept.append, clock=lambda: 0.0)
+    assert fc.extract("https://a.com/x").title == SAMPLE["title"]
+    assert slept == [7, 7]
+    assert retry_delay(Exception("no hint")) == 30.0
+
+
+def test_min_interval_paces_calls():
+    t = [0.0]
+    slept = []
+    def sleep(s):
+        slept.append(s); t[0] += s
+    fc = FirecrawlClient("x", app=FakeApp(), min_interval=7, sleep=sleep, clock=lambda: t[0])
+    fc.extract("https://a.com/1"); fc.extract("https://a.com/2")
+    assert slept == [7]
